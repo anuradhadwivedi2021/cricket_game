@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Cricket Timing Game</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #121a33;
+      --acc: #21d07a;
+      --muted: #9bb0d1;
+      --warn: #ff6b6b;
+      --text: #e9f0ff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: radial-gradient(1200px 700px at 70% -10%, #1b2a5b 0%, var(--bg) 60%);
+      min-height: 100vh; color: var(--text); font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, "Helvetica Neue", Arial, "Apple Color Emoji", "Segoe UI Emoji";
+      display: grid; place-items: center; padding: 16px;
+    }
+    .app {
+      width: min(980px, 100%);
+      background: linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0.02));
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 20px; box-shadow: 0 20px 60px rgba(0,0,0,0.35);
+      overflow: hidden;
+    }
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 16px; background: rgba(0,0,0,0.25); border-bottom: 1px solid rgba(255,255,255,0.06);
+    }
+    header h1 { font-size: 18px; margin: 0; letter-spacing: 0.4px; }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .controls > * { margin: 4px 0; }
+
+    button, select {
+      background: var(--panel); color: var(--text); border: 1px solid rgba(255,255,255,0.12);
+      padding: 8px 12px; border-radius: 12px; cursor: pointer; font-weight: 600; letter-spacing: .2px;
+      transition: transform .06s ease, background .2s ease, border-color .2s ease;
+    }
+    button:hover, select:hover { border-color: rgba(255,255,255,0.3); }
+    button:active { transform: translateY(1px) scale(0.99); }
+    .primary { background: linear-gradient(180deg, #2ee8a3, #12b878); color: #071a12; border: none; }
+    .danger { background: linear-gradient(180deg, #ff8b90, #ff6169); color: #2a0003; border: none; }
+
+    .wrap { display: grid; grid-template-columns: 320px 1fr; gap: 0; }
+    @media (max-width: 860px) { .wrap { grid-template-columns: 1fr; } }
+
+    .sidebar {
+      padding: 16px; background: rgba(0,0,0,0.24);
+      border-right: 1px solid rgba(255,255,255,0.06);
+    }
+    .metric {
+      display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center;
+      background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
+      padding: 10px 12px; border-radius: 14px; margin-bottom: 10px;
+    }
+    .metric b { font-size: 14px; color: #e7f6ff; }
+    .metric span { color: var(--muted); font-variant-numeric: tabular-nums; }
+
+    .hint {
+      margin-top: 12px; color: #c9d7ff; font-size: 13px; line-height: 1.35; opacity: .95;
+      background: rgba(255,255,255,0.04); border: 1px dashed rgba(255,255,255,0.12); padding: 10px 12px; border-radius: 12px;
+    }
+
+    .canvasWrap { position: relative; background: #0b5a2b; }
+    canvas { display: block; width: 100%; height: 520px; background: #0b5a2b; }
+
+    .toast { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+    .toast span {
+      background: rgba(0,0,0,0.55); padding: 10px 14px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.12);
+      font-weight: 700; letter-spacing: .3px; text-transform: uppercase; font-size: 18px;
+      transform: translateY(-20px); opacity: 0; transition: all .25s ease;
+    }
+    .toast.show span { transform: translateY(0); opacity: 1; }
+
+    footer { padding: 10px 14px; font-size: 12px; color: var(--muted); text-align: center; background: rgba(0,0,0,0.2); }
+    a { color: #9adfff; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="app" role="application" aria-label="Cricket Timing Game">
+    <header>
+      <h1>🏏 Cricket Timing Game</h1>
+      <div class="controls">
+        <label>Difficulty
+          <select id="difficulty" aria-label="Difficulty">
+            <option value="easy">Easy</option>
+            <option value="medium" selected>Medium</option>
+            <option value="hard">Hard</option>
+          </select>
+        </label>
+        <button id="start" class="primary" aria-label="Start or Resume">Start</button>
+        <button id="pause">Pause</button>
+        <button id="reset" class="danger">New Over</button>
+        <button id="sound">🔊 Sound: On</button>
+      </div>
+    </header>
+
+    <div class="wrap">
+      <aside class="sidebar">
+        <div class="metric"><b>Runs</b><div></div><span id="runs">0</span></div>
+        <div class="metric"><b>Wickets</b><div></div><span id="wickets">0</span></div>
+        <div class="metric"><b>Balls</b><div></div><span id="balls">0/6</span></div>
+        <div class="metric"><b>Last Shot</b><div></div><span id="last">–</span></div>
+        <div class="hint">
+          Controls:<br>
+          • Press <b>SPACE</b> or <b>CLICK</b> to swing.<br>
+          • Time your shot when the ball reaches the bat.<br>
+          • Try for perfect timing to smash a <b>6</b>!
+        </div>
+      </aside>
+
+      <div class="canvasWrap">
+        <canvas id="game" width="900" height="520" aria-label="Game canvas"></canvas>
+        <div class="toast" id="toast"><span></span></div>
+      </div>
+    </div>
+    <footer>
+      Built with HTML5 Canvas + CSS3 + Vanilla JS. Tip: Change difficulty to increase ball speed & timing strictness.
+    </footer>
+  </div>
+
+  <script>
+    // ===== Utility audio (no external files) =====
+    const AudioFX = (() => {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      let enabled = true;
+      function beep(type = 'sine', freq = 600, dur = 0.08, vol=0.05) {
+        if (!enabled) return;
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = type; o.frequency.value = freq;
+        g.gain.value = vol; o.connect(g); g.connect(ctx.destination);
+        o.start(); o.stop(ctx.currentTime + dur);
+      }
+      return { beep, toggle(){ enabled = !enabled; return enabled; } };
+    })();
+
+    // ===== Game constants & state =====
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const toast = document.getElementById('toast');
+    const ui = {
+      runs: document.getElementById('runs'),
+      wickets: document.getElementById('wickets'),
+      balls: document.getElementById('balls'),
+      last: document.getElementById('last'),
+      start: document.getElementById('start'),
+      pause: document.getElementById('pause'),
+      reset: document.getElementById('reset'),
+      diff: document.getElementById('difficulty'),
+      sound: document.getElementById('sound'),
+    };
+
+    const pitch = { top: 60, bottom: canvas.height - 60, left: 60, right: canvas.width - 60 };
+    const batX = canvas.width - 180; // where the bat stands
+
+    let state = {
+      playing: false,
+      paused: false,
+      frame: 0,
+      runs: 0,
+      wickets: 0,
+      balls: 0,
+      last: '–',
+      over: 6,
+      delivery: null,
+      swing: { active: false, t: 0 },
+      difficulty: 'medium',
+    };
+
+    function difficultyParams(level){
+      switch(level){
+        case 'easy':   return { minV: 5, maxV: 7.2, window: [260, 180, 120, 80, 50], wicketSlack: 380 };
+        case 'hard':   return { minV: 7.5, maxV: 10.5, window: [180, 120, 90, 65, 40], wicketSlack: 300 };
+        default:       return { minV: 6.3, maxV: 8.8, window: [220, 150, 100, 70, 45], wicketSlack: 340 };
+      }
+    }
+
+    function rand(a,b){ return a + Math.random()*(b-a); }
+
+    function newDelivery(){
+      const d = difficultyParams(state.difficulty);
+      const yStart = rand(pitch.top+30, pitch.bottom-30);
+      const yBat = yStart + rand(-30, 30);
+      const speed = rand(d.minV, d.maxV); // px per frame
+      const spin = rand(-0.08, 0.08); // slight curve
+      const startX = pitch.left + 20;
+      const tToBat = (batX - startX) / speed; // frames
+      const startTime = performance.now();
+      state.delivery = { x: startX, y: yStart, yBat, speed, spin, tStart: startTime, tToBat, done:false, result:null };
+    }
+
+    function showToast(text, ms=700){
+      toast.querySelector('span').textContent = text;
+      toast.classList.add('show');
+      setTimeout(()=>toast.classList.remove('show'), ms);
+    }
+
+    function outcomeFromDelta(deltaMs){
+      const d = difficultyParams(state.difficulty);
+      const ad = Math.abs(deltaMs);
+      // windows: [6,4,2,1,0]
+      if (ad <= d.window[4]) return { label:'Perfect! 6️⃣', runs:6 };
+      if (ad <= d.window[3]) return { label:'Cracked! 4️⃣', runs:4 };
+      if (ad <= d.window[2]) return { label:'Good! 2', runs:2 };
+      if (ad <= d.window[1]) return { label:'Okay! 1', runs:1 };
+      if (ad <= d.window[0]) return { label:'Dot ball', runs:0 };
+      // too early/late => wicket chance
+      if (ad > d.wicketSlack || Math.random() < 0.6) return { label:'Wicket! 🏏', wicket:true };
+      return { label:'Beaten! Dot', runs:0 };
+    }
+
+    function applyOutcome(out){
+      if (out.wicket){
+        state.wickets++;
+        state.last = 'W';
+        AudioFX.beep('sawtooth', 160, 0.15, 0.06);
+        AudioFX.beep('square', 120, 0.18, 0.05);
+      } else {
+        state.runs += out.runs;
+        state.last = String(out.runs);
+        if (out.runs>=4){ AudioFX.beep('triangle', 880, 0.1, 0.06); AudioFX.beep('sine', 1320, 0.08, 0.05);} else { AudioFX.beep('sine', 700, 0.06, 0.045); }
+      }
+      showToast(out.label);
+      state.balls++;
+      updateUI();
+      if (isOver()) { endOver(); } else { newDelivery(); }
+    }
+
+    function isOver(){ return state.balls >= state.over || state.wickets >= 2; }
+
+    function endOver(){
+      state.playing = false;
+      state.paused = false;
+      let msg = state.wickets>=2 ? `All out! ${state.runs}/${state.wickets} in ${state.balls} balls` : `Over complete: ${state.runs}/${state.wickets}`;
+      showToast(msg, 1600);
+    }
+
+    function updateUI(){
+      ui.runs.textContent = state.runs;
+      ui.wickets.textContent = state.wickets;
+      ui.balls.textContent = `${state.balls}/${state.over}`;
+      ui.last.textContent = state.last;
+    }
+
+    // Swing control
+    function triggerSwing(){
+      if (!state.playing || state.paused || !state.delivery || state.delivery.done) return;
+      state.swing.active = true; state.swing.t = 0;
+      const d = state.delivery;
+      const idealTime = d.tStart + (d.tToBat * (1000/60));
+      const now = performance.now();
+      const delta = now - idealTime; // ms
+      d.done = true;
+      applyOutcome(outcomeFromDelta(delta));
+    }
+
+    // Drawing helpers
+    function drawPitch(){
+      // outfield
+      ctx.fillStyle = '#0b5a2b';
+      ctx.fillRect(0,0,canvas.width,canvas.height);
+      // pitch block
+      const pw = canvas.width - 2*pitch.left;
+      const ph = 140;
+      ctx.fillStyle = '#b98c5b';
+      ctx.fillRect(pitch.left, canvas.height/2 - ph/2, pw, ph);
+      // crease lines
+      ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 2;
+      const y = canvas.height/2;
+      ctx.beginPath();
+      ctx.moveTo(pitch.left+40, y-50); ctx.lineTo(pitch.right-40, y-50);
+      ctx.moveTo(pitch.left+40, y+50); ctx.lineTo(pitch.right-40, y+50);
+      ctx.stroke();
+      // crowd gradient
+      const grad = ctx.createLinearGradient(0,0,0,80);
+      grad.addColorStop(0,'#0f1a38'); grad.addColorStop(1,'transparent');
+      ctx.fillStyle = grad; ctx.fillRect(0,0,canvas.width,80);
+    }
+
+    function drawStumps(x, y){
+      ctx.strokeStyle = '#f5f7ff'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+      for (let i=0;i<3;i++){
+        ctx.beginPath(); ctx.moveTo(x+i*8, y-30); ctx.lineTo(x+i*8, y+30); ctx.stroke();
+      }
+      // bails
+      ctx.beginPath(); ctx.moveTo(x, y-30); ctx.lineTo(x+16, y-30); ctx.moveTo(x+8, y-30); ctx.lineTo(x+24, y-30); ctx.stroke();
+    }
+
+    function drawBat(){
+      const y = canvas.height/2 + 10;
+      const x = batX + 18;
+      ctx.save();
+      // swing animation when active
+      let angle = -0.35;
+      if (state.swing.active){ angle = -1.2 + Math.min(1.6, state.swing.t*0.18); state.swing.t += 1; if (state.swing.t>20){ state.swing.active=false; } }
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+      // handle
+      ctx.fillStyle = '#c49a6c'; ctx.fillRect(-6,-60,12,60);
+      // blade
+      ctx.fillStyle = '#f2d4a1'; ctx.fillRect(-10,0,70,18);
+      ctx.restore();
+    }
+
+    function drawBall(ball){
+      ctx.fillStyle = '#ff3b3b';
+      ctx.beginPath(); ctx.arc(ball.x, ball.y, 7, 0, Math.PI*2); ctx.fill();
+      // seam
+      ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(ball.x, ball.y, 5, 0.6, 2.6); ctx.stroke();
+    }
+
+    function step(){
+      if (!state.playing || state.paused) return;
+      state.frame++;
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      drawPitch();
+
+      // stumps & bat
+      drawStumps(pitch.left+10, canvas.height/2);
+      drawStumps(canvas.width-30, canvas.height/2);
+      drawBat();
+
+      if (!state.delivery) newDelivery();
+      const d = state.delivery;
+
+      // move ball
+      if (d && !d.done){
+        d.x += d.speed; d.y += (d.yBat - d.y) * 0.01 + Math.sin(state.frame*0.2)*d.spin*10;
+        if (d.x >= batX && !d.done){
+          // if user didn't swing, auto-dot
+          d.done = true;
+          applyOutcome({ label: 'Dot ball', runs: 0 });
+        }
+      }
+
+      if (d && d.x < canvas.width-10) drawBall(d);
+
+      // loop
+      requestAnimationFrame(step);
+    }
+
+    // UI events
+    ui.start.addEventListener('click', ()=>{
+      if (isOver()) { // restart if over finished
+        state = { ...state, playing: true, paused:false, frame:0, runs:0, wickets:0, balls:0, last:'–', delivery:null };
+        updateUI();
+        newDelivery();
+      } else {
+        state.playing = true; state.paused = false; if (!state.delivery) newDelivery();
+      }
+      step();
+    });
+    ui.pause.addEventListener('click', ()=>{ state.paused = !state.paused; if (!state.paused) step(); });
+    ui.reset.addEventListener('click', ()=>{
+      state = { playing:false, paused:false, frame:0, runs:0, wickets:0, balls:0, last:'–', over:6, delivery:null, swing:{active:false,t:0}, difficulty: ui.diff.value };
+      updateUI();
+      ctx.clearRect(0,0,canvas.width,canvas.height); drawPitch(); drawStumps(pitch.left+10, canvas.height/2); drawStumps(canvas.width-30, canvas.height/2); drawBat();
+    });
+    ui.diff.addEventListener('change', (e)=>{ state.difficulty = e.target.value; });
+    ui.sound.addEventListener('click', ()=>{ const on = AudioFX.toggle(); ui.sound.textContent = on ? '🔊 Sound: On' : '🔈 Sound: Off'; });
+
+    // Input handlers
+    window.addEventListener('keydown', (e)=>{ if (e.code==='Space'){ e.preventDefault(); triggerSwing(); } });
+    canvas.addEventListener('pointerdown', triggerSwing);
+
+    // initial draw
+    updateUI();
+    drawPitch();
+    drawStumps(pitch.left+10, canvas.height/2);
+    drawStumps(canvas.width-30, canvas.height/2);
+    drawBat();
+  </script>
+</body>
+</html>
